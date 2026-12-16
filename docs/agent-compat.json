@@ -258,8 +258,8 @@
         "type": "npm",
         "package": "@earendil-works/pi-coding-agent"
       },
-      "verified": "1.9.0",
-      "verifiedFrom": "the nightly agent check passed at level 2 (run 48617470976, 2026-12-10); before that docs/more-session-agents.md",
+      "verified": "1.10.0",
+      "verifiedFrom": "the nightly agent check passed at level 2 (run 49673761431, 2026-12-15; changelog read 2026-12-16: extension path and prompt fixes, none in the events Openbar uses); before that docs/more-session-agents.md",
       "changelog": {
         "url": "https://github.com/earendil-works/pi-mono/blob/main/packages/coding-agent/CHANGELOG.md",
         "feed": {
@@ -1143,8 +1143,8 @@
         "type": "homebrew",
         "cask": "claude"
       },
-      "verified": "19.9903.1",
-      "verifiedFrom": "static check of this release's build on 2026-12-11, not run live (19.9903.1, with Claude Code 2.1.345 inside): Code tab still loads user hooks (settingSources user, project, local); session folders, deep link and bundle id unchanged from 18.57950.2; before that docs/more-session-agents.md (with Claude Code 2.1.326 inside)",
+      "verified": "19.28495.1",
+      "verifiedFrom": "static check of this release's build on 2026-12-16, not run live (19.28495.1, with Claude Code 2.1.347 inside): Code tab still loads user hooks (settingSources user, project, local); session folders, deep link and bundle id unchanged from 19.9903.1; before that docs/more-session-agents.md (with Claude Code 2.1.326 inside)",
       "changelog": {
         "url": "https://support.claude.com/en/articles/12138966-release-notes"
       },
