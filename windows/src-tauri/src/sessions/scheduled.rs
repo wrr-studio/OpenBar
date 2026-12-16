@@ -164,9 +164,6 @@ pub struct Schedule {
     counter: u64,
 }
 
-/// The session's turn has really ended: nothing works, waits on the person
-/// or is stopped by a limit, and it takes a reply. A command it left running
-/// in the background is not its turn.
 /// When a queued prompt went, and the turn start its session named then.
 #[derive(Debug, Clone, Copy)]
 struct Sent {
@@ -174,6 +171,9 @@ struct Sent {
     turn_before: Option<Time>,
 }
 
+/// The session's turn has really ended: nothing works, waits on the person
+/// or is stopped by a limit, and it takes a reply. A command it left running
+/// in the background is not its turn.
 pub fn turn_ended(session: &Session) -> bool {
     at_rest(session) && session.accepts_replies
 }
