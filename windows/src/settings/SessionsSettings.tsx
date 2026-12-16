@@ -31,7 +31,7 @@ interface HooksStatus {
   error: string | null;
 }
 
-function useHooks() {
+export function useHooks() {
   const [status, setStatus] = useState<HooksStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,22 +136,22 @@ function EditorExtensions() {
   );
 }
 
-type AgentHookState = "installed" | "outdated" | "missing" | "unreadable";
-interface AgentHooksStatus {
+export type AgentHookState = "installed" | "outdated" | "missing" | "unreadable";
+export interface AgentHooksStatus {
   agent: HookAgent;
   state: AgentHookState;
   present: boolean;
   failure?: string;
 }
 
-const AGENT_PREF = {
+export const AGENT_PREF = {
   gemini: "agentGemini",
   copilot: "agentCopilot",
   opencode: "agentOpencode",
   cursor: "agentCursor",
 } as const satisfies Record<HookAgent, keyof SessionPrefs>;
 
-const AGENT_HINT: Record<HookAgent, StringKey> = {
+export const AGENT_HINT: Record<HookAgent, StringKey> = {
   gemini: "windows.settings.sessions.agentHintGemini",
   copilot: "windows.settings.sessions.agentHintCopilot",
   opencode: "windows.settings.sessions.agentHintOpencode",
@@ -159,7 +159,7 @@ const AGENT_HINT: Record<HookAgent, StringKey> = {
 };
 
 /** What an agent's hooks are doing now that they follow its switch by themselves. */
-function AgentState({ status, shown }: { status: AgentHooksStatus; shown: boolean }) {
+export function AgentState({ status, shown }: { status: AgentHooksStatus; shown: boolean }) {
   useLocale();
   if (status.state === "unreadable")
     return <Status tone="warn">{t("windows.settings.sessions.agentUnreadable")}</Status>;
@@ -627,7 +627,7 @@ function VoiceReplies({
 type CodexStatus = "connected" | "notRunning" | "notFound";
 
 /** Whether the island hears Codex now; checked again when the window comes back. */
-function useCodexStatus(): CodexStatus | null {
+export function useCodexStatus(): CodexStatus | null {
   const [status, setStatus] = useState<CodexStatus | null>(null);
   useEffect(() => {
     const check = () =>

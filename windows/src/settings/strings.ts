@@ -192,6 +192,9 @@ export const T = {
     },
   },
   nav: {
+    get start() {
+      return t("windows.settings.start.nav");
+    },
     get general() {
       return t("s.tabGeneral");
     },

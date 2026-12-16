@@ -9,7 +9,16 @@ import { initializeLocalization } from "../i18n/start";
 // tabs (Layout, Content, Activity, Behavior) as pages beside General.
 
 import "@fontsource-variable/inter";
-import { Activity, LayoutTemplate, type LucideIcon, Settings2, SlidersHorizontal, Smile, Wand2 } from "lucide-react";
+import {
+  Activity,
+  LayoutTemplate,
+  type LucideIcon,
+  Rocket,
+  Settings2,
+  SlidersHorizontal,
+  Smile,
+  Wand2,
+} from "lucide-react";
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { PageEnter, SlidingHighlight, SPRING_TAB } from "../shared/ui/motionKit";
@@ -17,6 +26,7 @@ import { ActivitySettings } from "./ActivitySettings";
 import { BehaviorSettings } from "./BehaviorSettings";
 import { ContentSettings } from "./ContentSettings";
 import { GeneralSettings } from "./GeneralSettings";
+import { GetStartedSettings } from "./GetStartedSettings";
 import { LayoutSettings } from "./LayoutSettings";
 import { MascotSettings } from "./MascotSettings";
 import { startSettings, useSettings } from "./state";
@@ -24,9 +34,17 @@ import { T } from "./strings";
 import "./settings.css";
 import "../shared/controls.css";
 
-type PageId = "general" | "layout" | "content" | "activity" | "behavior" | "mascot";
+type PageId = "start" | "general" | "layout" | "content" | "activity" | "behavior" | "mascot";
 
 const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JSX.Element; island?: boolean }[] = [
+  {
+    id: "start",
+    icon: Rocket,
+    get label() {
+      return T.nav.start;
+    },
+    Page: GetStartedSettings,
+  },
   {
     id: "general",
     icon: Settings2,

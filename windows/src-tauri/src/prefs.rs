@@ -12,6 +12,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -26,6 +27,8 @@ pub struct Prefs {
     /// The file exists but couldn't be read or moved aside: saving would
     /// overwrite what the person had, so changes are refused instead.
     blocked: bool,
+    /// There was no settings file at all: this is the first launch, until it is asked about.
+    fresh: AtomicBool,
 }
 
 impl Prefs {
@@ -39,6 +42,8 @@ impl Prefs {
     }
 
     fn at(path: Option<PathBuf>) -> Self {
+        // Before `read` can set a broken file aside, so one that exists never counts.
+        let fresh = path.as_deref().is_some_and(|p| !p.exists());
         let (value, blocked) = match path.as_deref().map(read) {
             Some(Ok(v)) => (v, false),
             Some(Err(_)) => (empty(), true),
@@ -48,7 +53,18 @@ impl Prefs {
             path,
             value: Mutex::new(value),
             blocked,
+            fresh: AtomicBool::new(fresh),
         }
+    }
+
+    /// True once, on the very first launch: it also writes the (empty) file, so
+    /// the next launch is not the first. Settings carried over from an older
+    /// name or version are a file, and never count.
+    pub fn first_run(&self) -> bool {
+        if !self.fresh.swap(false, Ordering::SeqCst) {
+            return false;
+        }
+        self.set(&Value::Object(Map::new())).is_ok()
     }
 
     pub fn get(&self) -> Value {
@@ -441,6 +457,32 @@ mod tests {
     }
 
     #[test]
+    fn only_the_launch_without_a_settings_file_is_the_first() {
+        let dir = std::env::temp_dir().join(format!("openbar-first-run-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        // No file: the first run, once, and the file is there afterwards.
+        let first = Prefs::at(Some(path.clone()));
+        assert!(first.first_run());
+        assert!(
+            !first.first_run(),
+            "asking twice does not make a second first run"
+        );
+        assert!(path.exists());
+        assert!(
+            !Prefs::at(Some(path.clone())).first_run(),
+            "the next launch is not the first"
+        );
+        // Settings that were there, even a broken file, are not a new installation.
+        fs::write(&path, "not json").unwrap();
+        assert!(!Prefs::at(Some(path.clone())).first_run());
+        assert!(path.with_extension("json.broken").exists());
+        // Nowhere to keep settings: nothing to remember a first run by.
+        assert!(!Prefs::at(None).first_run());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn patches_merge_objects_and_replace_the_rest() {
         let mut v = json!({"island": {"display": "primary", "hiddenModules": ["camera"]}, "sessions": {"previews": true}});
         merge(
@@ -495,6 +537,7 @@ mod tests {
             path: Some(path.clone()),
             value: Mutex::new(empty()),
             blocked: false,
+            fresh: AtomicBool::new(false),
         };
         prefs
             .set(&json!({"island": {"outline": true, "display": "cursor"}}))
@@ -517,6 +560,7 @@ mod tests {
             path: Some(blocker.join("settings.json")),
             value: Mutex::new(json!({"island": {"outline": true}})),
             blocked: false,
+            fresh: AtomicBool::new(false),
         };
         assert!(prefs.set(&json!({"island": {"outline": false}})).is_err());
         assert_eq!(prefs.get(), json!({"island": {"outline": true}}));
@@ -554,6 +598,7 @@ mod tests {
             path: Some(PathBuf::from("unused")),
             value: Mutex::new(empty()),
             blocked: true,
+            fresh: AtomicBool::new(false),
         };
         assert!(prefs.set(&json!({"island": {"outline": true}})).is_err());
         assert_eq!(prefs.get(), json!({}));

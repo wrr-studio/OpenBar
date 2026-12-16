@@ -473,6 +473,10 @@ pub fn run() {
             let prefs = app.state::<prefs::Prefs>().get();
             prefs::apply(app.handle(), None, &prefs);
             tray::create(app.handle())?;
+            // The very first launch opens Settings on its Get started page.
+            if app.state::<prefs::Prefs>().first_run() {
+                settings::open_at(app.handle(), "start");
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
