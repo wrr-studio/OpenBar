@@ -15,6 +15,7 @@ describe("desktopLookFrom", () => {
         taskbarAlign: "left",
         lightTaskbar: true,
         search: "label",
+        locale: "pl-PL",
       }),
     ).toEqual({
       wallpaper: picture,
@@ -23,7 +24,14 @@ describe("desktopLookFrom", () => {
       taskbarAlign: "left",
       lightTaskbar: true,
       search: "label",
+      locale: "pl-PL",
     });
+  });
+
+  it("keeps only a locale Intl can read", () => {
+    expect(desktopLookFrom({ color: "#000000", locale: "en-gb" })?.locale).toBe("en-GB");
+    for (const locale of ["", "not a locale!", 42, null])
+      expect(desktopLookFrom({ color: "#000000", locale })?.locale).toBeNull();
   });
 
   it("draws only pictures, never another kind of URL", () => {
@@ -38,6 +46,7 @@ describe("desktopLookFrom", () => {
       taskbarAlign: "center",
       lightTaskbar: false,
       search: "box",
+      locale: null,
     });
   });
 

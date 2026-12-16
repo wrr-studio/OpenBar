@@ -24,6 +24,8 @@ export interface DesktopLook {
   taskbarAlign: "center" | "left";
   lightTaskbar: boolean;
   search: TaskbarSearch;
+  /** Windows' regional format ("pl-PL"), which the taskbar's clock follows; null when unknown. */
+  locale: string | null;
 }
 
 const FITS: readonly WallpaperFit[] = ["fill", "fit", "stretch", "tile", "center", "span"];
@@ -46,7 +48,18 @@ export function desktopLookFrom(raw: unknown): DesktopLook | null {
     taskbarAlign: look.taskbarAlign === "left" ? "left" : "center",
     lightTaskbar: look.lightTaskbar === true,
     search: SEARCH.includes(look.search as TaskbarSearch) ? (look.search as TaskbarSearch) : "box",
+    locale: localeFrom(look.locale),
   };
+}
+
+/** A locale Intl understands, in its canonical spelling, or null. */
+function localeFrom(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    return Intl.getCanonicalLocales(raw)[0] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export const useDesktopLook = create<{ look: DesktopLook | null }>(() => ({ look: null }));

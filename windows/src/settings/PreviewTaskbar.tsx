@@ -8,7 +8,7 @@
 // pinned apps, the tray and the clock with the real time.
 
 import { useEffect, useState } from "react";
-import { dateTimeFormat, t, useLocale } from "../i18n";
+import { dateTimeFormat, getRegionalSettings, t, useLocale } from "../i18n";
 import type { Size } from "../island/motion";
 import type { IslandEdge } from "../island/placement";
 import type { TaskbarSearch } from "./desktopLook";
@@ -53,6 +53,8 @@ export interface TaskbarLook {
   align: "center" | "left";
   light: boolean;
   search: TaskbarSearch;
+  /** Windows' regional format, for the clock. */
+  locale?: string;
 }
 
 export const DEFAULT_TASKBAR: TaskbarLook = { align: "center", light: false, search: "box" };
@@ -185,17 +187,23 @@ function TrayIcon(props: {
 }
 
 /** The minute, kept current, and the locale's time and date for it. */
-function useClock() {
+/** The time and date, as the taskbar writes them: in Windows' regional format when it is known. */
+function useClock(locale?: string) {
   useLocale();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    (locale
+      ? dateTimeFormat({ hourCycle: getRegionalSettings().hourCycle, ...options }, locale)
+      : dateTimeFormat(options)
+    ).format(now);
   return {
-    time: dateTimeFormat({ hour: "numeric", minute: "2-digit" }).format(now),
-    date: dateTimeFormat({ year: "numeric", month: "numeric", day: "numeric" }).format(now),
-    weekdayTime: dateTimeFormat({ weekday: "short", hour: "numeric", minute: "2-digit" }).format(now),
+    time: format({ hour: "numeric", minute: "2-digit" }),
+    date: format({ year: "numeric", month: "numeric", day: "numeric" }),
+    weekdayTime: format({ weekday: "short", hour: "numeric", minute: "2-digit" }),
   };
 }
 
@@ -403,7 +411,7 @@ function Bar(props: { bar: PreviewBar; linux: boolean; look: TaskbarLook; clock:
 }
 
 export function PreviewTaskbars(props: { screen: Size; usable: Usable; linux: boolean; look?: TaskbarLook }) {
-  const clock = useClock();
+  const clock = useClock(props.look?.locale);
   const bars = previewBars(props.screen, props.usable);
   if (bars.length === 0) return null;
   const look = props.look ?? DEFAULT_TASKBAR;

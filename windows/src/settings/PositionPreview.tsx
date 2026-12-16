@@ -437,7 +437,16 @@ export function PositionPreview({
             screen={screen}
             usable={usable}
             linux={onLinux()}
-            look={look ? { align: look.taskbarAlign, light: look.lightTaskbar, search: look.search } : undefined}
+            look={
+              look
+                ? {
+                    align: look.taskbarAlign,
+                    light: look.lightTaskbar,
+                    search: look.search,
+                    locale: look.locale ?? undefined,
+                  }
+                : undefined
+            }
           />
           <EdgeTracks island={island} screen={screen} usable={usable} edge={shown.edge} />
           <button

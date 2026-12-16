@@ -23,12 +23,16 @@ pub struct DesktopLook {
     pub light_taskbar: bool,
     /// How the taskbar shows Search: hidden, icon, box or label.
     pub search: &'static str,
+    /// The regional format ("pl-PL") the taskbar's clock is written in.
+    pub locale: Option<String>,
 }
 
 /// A wallpaper larger than this is not sent to the page; the stand-in shows instead.
+#[cfg_attr(not(windows), allow(dead_code))]
 const LIMIT: u64 = 16 * 1024 * 1024;
 
 /// The registry's WallpaperStyle and TileWallpaper as the fit Settings names.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn fit_from(style: &str, tile: &str) -> &'static str {
     match (style.trim(), tile.trim()) {
         ("0", "1") => "tile",
@@ -41,6 +45,7 @@ pub fn fit_from(style: &str, tile: &str) -> &'static str {
 }
 
 /// "R G B" from Control Panel\Colors\Background as "#rrggbb".
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn color_from(rgb: &str) -> Option<String> {
     let parts: Vec<u8> = rgb
         .split_whitespace()
@@ -54,6 +59,7 @@ pub fn color_from(rgb: &str) -> Option<String> {
 }
 
 /// SearchboxTaskbarMode: 0 hidden, 1 icon, 2 box, 3 icon and label; unset is the box.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn search_from(mode: Option<u32>) -> &'static str {
     match mode {
         Some(0) => "hidden",
@@ -63,7 +69,17 @@ pub fn search_from(mode: Option<u32>) -> &'static str {
     }
 }
 
+/// Looks like a locale name ("pl-PL", "zh-Hant-TW"): letters, digits and hyphens.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn is_locale_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 85
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !name.starts_with('-')
+}
+
 /// A picture's bytes as a data URL, its type read from the bytes; anything else is none.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn picture_data_url(bytes: &[u8]) -> Option<String> {
     use base64::Engine;
     let kind = match bytes {
@@ -148,6 +164,8 @@ fn read() -> Option<DesktopLook> {
             r"Software\Microsoft\Windows\CurrentVersion\Search",
             "SearchboxTaskbarMode",
         )),
+        locale: hkcu_string(r"Control Panel\International", "LocaleName")
+            .filter(|name| is_locale_name(name)),
     })
 }
 
@@ -228,6 +246,16 @@ mod tests {
         assert_eq!(search_from(Some(2)), "box");
         assert_eq!(search_from(Some(3)), "label");
         assert_eq!(search_from(None), "box");
+    }
+
+    #[test]
+    fn locale_names_are_plain() {
+        assert!(is_locale_name("pl-PL"));
+        assert!(is_locale_name("zh-Hant-TW"));
+        assert!(!is_locale_name(""));
+        assert!(!is_locale_name("-PL"));
+        assert!(!is_locale_name("pl_PL"));
+        assert!(!is_locale_name("pl-PL\"><script>"));
     }
 
     #[test]
