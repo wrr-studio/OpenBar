@@ -4487,8 +4487,9 @@ final class ClaudeSessionService: ObservableObject {
         shownScheduleRevision = later.revision
         let starts = later.starts
         let prompts = later.prompts
-        // Nothing to write the first time: the lists are what the file held.
-        if !first, let url = Self.scheduleURL, let data = later.encoded(),
+        // Nothing to write while the lists are what the file held; a change
+        // made by the first step after launch is written like any other.
+        if !first || later.revision > 0, let url = Self.scheduleURL, let data = later.encoded(),
            PrivateFileStore.createDirectory(at: url.deletingLastPathComponent()) {
             PrivateFileStore.write(data, to: url)
         }
