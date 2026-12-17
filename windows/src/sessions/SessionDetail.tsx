@@ -921,7 +921,7 @@ function ReplyField({ session, enlarged = false }: { session: Session; enlarged?
               useSessions.getState().setDraft(session.id, e.target.value);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && e.altKey && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && e.altKey && queueable && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void queue();
               } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
@@ -946,7 +946,8 @@ function ReplyField({ session, enlarged = false }: { session: Session; enlarged?
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void (e.altKey ? queue() : send());
+                // Alt+Enter waits for the turn only where Send when done is offered; elsewhere it sends.
+                void (e.altKey && queueable ? queue() : send());
               }
             }}
           />

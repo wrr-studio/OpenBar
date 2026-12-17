@@ -34,9 +34,10 @@ import {
   unsent,
   wrap,
 } from "./schedule";
+import { preferredAccount } from "./Background";
 import { resetText } from "./limits";
 import { useSessions } from "./store";
-import { PROVIDERS, type Provider, type QueuedPrompt, type ScheduledStart } from "./types";
+import { type ClaudeAccount, PROVIDERS, type Provider, type QueuedPrompt, type ScheduledStart } from "./types";
 import { useNow } from "./useNow";
 
 const QUICK_FADE = { duration: 0.12 };
@@ -504,6 +505,14 @@ function ScheduledEdit({ start, agent, onDone }: { start: ScheduledStart; agent:
   const [needsPrompt, setNeedsPrompt] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), []);
+  // The start's own Claude account, so the limit reset offered is that account's, as on New session.
+  const [accounts, setAccounts] = useState<ClaudeAccount[]>([]);
+  useEffect(() => {
+    if (agent !== "claude") return;
+    void bridge.sessions.accounts().then((found) => setAccounts(found ?? []));
+  }, [agent]);
+  const accountId =
+    agent === "claude" ? preferredAccount(accounts, start.request.configHome ?? "", undefined)?.id : null;
   return (
     <div className="s-later-edit">
       <textarea
@@ -532,6 +541,7 @@ function ScheduledEdit({ start, agent, onDone }: { start: ScheduledStart; agent:
       ) : null}
       <LaterPicker
         agent={agent}
+        accountId={accountId}
         initial={{ at: start.at, limitReset: start.limitReset }}
         confirm={() => t("windows.sessions.scheduledSave")}
         busy={busy}
