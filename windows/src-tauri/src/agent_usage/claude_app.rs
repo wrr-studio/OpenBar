@@ -392,6 +392,41 @@ mod tests {
     }
 
     #[test]
+    fn a_tie_goes_to_the_folder_a_store_install_moved_to() {
+        use std::time::{Duration, SystemTime};
+        let root =
+            std::env::temp_dir().join(format!("openbar-claude-app-tie-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let local = root.join("Local");
+        let folders = signed_in_folders(Some(&root.join("Roaming")), Some(&local));
+        let package = local
+            .join("Packages")
+            .join("Claude_pzs8sxrjxfjjc")
+            .join("LocalCache")
+            .join("Roaming")
+            .join("Claude")
+            .join(HISTORY);
+        let moved = local
+            .join("Claude-Data")
+            .join("claude_pzs8sxrjxfjjc")
+            .join(HISTORY);
+        // Copying its data out, the app keeps each file's time.
+        let at = SystemTime::now() - Duration::from_secs(60);
+        for file in [&package, &moved] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, br#"{"version":2,"samples":[]}"#).unwrap();
+            std::fs::File::options()
+                .write(true)
+                .open(file)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+        }
+        assert_eq!(history_in(&folders), Some(moved));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn version_one_keeps_windows_beside_the_time() {
         let s =
             samples(br#"{"version":1,"samples":[{"t":1790000000000,"fh":12,"sd":150}]}"#).unwrap();

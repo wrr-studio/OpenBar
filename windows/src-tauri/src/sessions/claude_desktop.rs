@@ -1388,6 +1388,44 @@ mod tests {
     }
 
     #[test]
+    fn open_and_cowork_reach_data_a_store_install_moved_out() {
+        let root = std::env::temp_dir().join(format!("ob-claude-moved-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (roaming, local) = (root.join("Roaming"), root.join("Local"));
+        let moved = local
+            .join("Claude-Data")
+            .join("anthropicpbc.claude_fnn82j28hfe8t");
+        let records = moved.join("claude-code-sessions").join("acct").join("org");
+        fs::create_dir_all(&records).unwrap();
+        fs::write(
+            records.join("local_6e026cc1.json"),
+            br#"{"sessionId":"local_6e026cc1","cliSessionId":"af54c630-f416"}"#,
+        )
+        .unwrap();
+        let data = data_folders(Some(&roaming), Some(&local));
+        let code = rows_for_lookup("af54c630-f416", Origin::Desktop);
+        assert_eq!(
+            app_session_id(&code, &data).as_deref(),
+            Some("local_6e026cc1")
+        );
+        let sessions = moved
+            .join("local-agent-mode-sessions")
+            .join("acct")
+            .join("org");
+        fs::create_dir_all(&sessions).unwrap();
+        fs::write(sessions.join("local_aaa.json"), b"{}").unwrap();
+        let cowork: Vec<PathBuf> = data
+            .iter()
+            .map(|f| f.join("local-agent-mode-sessions"))
+            .collect();
+        assert_eq!(
+            newest_session_files(&cowork),
+            [sessions.join("local_aaa.json")]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_session_left_behind_gives_way_to_the_copy_the_app_writes() {
         use std::time::{Duration, UNIX_EPOCH};
         let root = std::env::temp_dir().join(format!("ob-cowork-moved-{}", std::process::id()));
