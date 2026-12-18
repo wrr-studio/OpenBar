@@ -2015,9 +2015,11 @@ final class TelegramBridge: ObservableObject {
         let since = [ends.since, spoken[id]?.closedAt, session.turnStarted].compactMap { $0 }.max() ?? ends.since
         steps[id, default: PhoneSteps()].turn(session.turnStarted)
         for words in said {
+            // The steps before the words, closed so they go now, above
+            // them; those after them wait to go below them.
             steps[id]?.list(session.timeline, since: since, until: words.at)
-            flushSteps(id)
             steps[id]?.close(at: words.at)
+            flushSteps(id, openToo: false)
             speak(words.text, of: id, entry: words.entry, silent: true, pictures: PictureSource(session, words: words.text))
         }
         steps[id]?.list(session.timeline, since: since)
@@ -2027,9 +2029,9 @@ final class TelegramBridge: ObservableObject {
 
     /// Sends, edits and deletes what a session's steps owe its thread, and
     /// looks again when an edit waits.
-    private func flushSteps(_ id: String) {
+    private func flushSteps(_ id: String, openToo: Bool = true) {
         guard let link, var record = steps[id] else { return }
-        let (actions, due) = record.flush(now: Date())
+        let (actions, due) = openToo ? record.flush(now: Date()) : record.flushAbove(now: Date())
         steps[id] = record
         for action in actions {
             switch action {

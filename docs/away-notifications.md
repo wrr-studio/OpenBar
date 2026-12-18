@@ -205,11 +205,13 @@ with the agent:
 - What it does on the way comes between its words, a line a tool, marked as
   the island marks it: `◌` while it runs, `✓` done, `✗` failed, then the
   tool and what it works on (`✓ Bash npm test`, `◌ Edit src/login.ts`).
-  The lines between two of its replies share one quiet message, edited as
-  the tools go (at most every three seconds while new ones come), so the
-  thread reads in the order things happened; ten lines at most, then a new
-  message. Words the agent wrote before a line that went already move that
-  line below them. Once the turn ends its lines stay as they last were.
+  The lines between two of its replies share one quiet message, ten lines
+  at most, then a new one. It goes three seconds after its first tool
+  started and is then edited as the tools go, at most every three seconds,
+  so the thread reads in the order things happened: words the agent wrote
+  before a tool come above its line even when they reach Openbar after the
+  tool did, and a line that went before such words moves below them. Once
+  the turn ends its lines go at once and stay as they last were.
 - While it works, the thread shows "typing…".
 - A request is one line in the agent's voice ("Can I run this?", "Can I
   make this change?", "Here's my plan.", or the question itself) with what

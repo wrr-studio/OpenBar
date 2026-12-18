@@ -4673,13 +4673,13 @@ impl Bridge {
             .or_default()
             .turn(session.turn_started);
         for (text, entry, at) in said {
+            // The steps before the words, closed so they go now, above
+            // them; those after them wait to go below them.
             if let Some(steps) = state.steps.get_mut(&session.id) {
                 steps.list(&session.timeline, since, Some(at));
-            }
-            self.flush_steps(state, &session.id, now);
-            if let Some(steps) = state.steps.get_mut(&session.id) {
                 steps.close(at);
             }
+            self.flush_steps_of(state, &session.id, now, false);
             let pictures = reply_pictures(session, &text);
             self.speak(state, session, &text, Some(entry), pictures);
         }
@@ -4695,13 +4695,23 @@ impl Bridge {
     /// Sends, edits and deletes what a session's steps owe its thread, and
     /// looks again when an edit waits.
     fn flush_steps(&self, state: &mut State, session: &str, now: f64) {
+        self.flush_steps_of(state, session, now, true);
+    }
+
+    /// As `flush_steps`, or (`open_too` false) only what goes above words
+    /// about to go: the open message takes the steps after them.
+    fn flush_steps_of(&self, state: &mut State, session: &str, now: f64, open_too: bool) {
         let Some(chat) = state.link.as_ref().map(|l| l.chat) else {
             return;
         };
         let Some(steps) = state.steps.get_mut(session) else {
             return;
         };
-        let (actions, due) = steps.flush(now);
+        let (actions, due) = if open_too {
+            steps.flush(now)
+        } else {
+            steps.flush_above(now)
+        };
         for action in actions {
             match action {
                 StepsAction::Send { serial, text } => self.enqueue(Job::Steps {
@@ -11042,13 +11052,16 @@ mod tests {
         look(&bridge, &host, &s, 0.0);
         let thread = bridge.state.lock().unwrap().topics["s1"].thread;
         // It writes, then runs a tool: a tool after them says the words are
-        // written, so they go at once, and the step below them.
+        // written, so they go at once. The step waits three seconds, for
+        // words its transcript may still owe, then goes below them.
         say(&mut s, &host, 1, "Let me run the tests.", false);
         later(&host, 0.5);
         s.timeline
             .push(ran("t1", "Bash", "bun test\n  src/auth", &host));
         s.phase = SessionPhase::RunningTool;
         look(&bridge, &host, &s, 0.1);
+        assert_eq!(texts_from(&transport, 0), ["Let me run the tests."]);
+        look(&bridge, &host, &s, 3.0);
         assert_eq!(
             texts_from(&transport, 0),
             [
@@ -11073,33 +11086,31 @@ mod tests {
             "✓ Bash <code>bun test src/auth</code>\n◌ Read <code>src/a.ts</code>"
         );
         assert_eq!(sent_messages(&transport).len(), 2, "no message more");
-        // More words: what it runs next goes below them.
+        // More words: what it runs next goes below them, and the turn's end
+        // doesn't wait for it: its last steps go at once, before the end rings.
         s.timeline[1].finished = Some(host.now());
         say(&mut s, &host, 2, "Found it.", false);
         later(&host, 0.2);
         s.timeline.push(ran("t3", "Edit", "src/a.ts", &host));
         look(&bridge, &host, &s, 0.1);
-        assert_eq!(
-            texts_from(&transport, 2),
-            ["Found it.", "◌ Edit <code>src/a.ts</code>"]
-        );
-        // The turn ends: its last steps say how they went, before the end rings.
+        assert_eq!(texts_from(&transport, 2), ["Found it."]);
         s.timeline[2].finished = Some(host.now());
         s.timeline[2].failed = true;
         say(&mut s, &host, 3, "Fixed the login.", true);
         finish(&mut s);
         look(&bridge, &host, &s, 1.0);
-        let order = methods(&transport);
-        let last_edit = order.iter().rposition(|m| m == "editMessageText").unwrap();
-        let last_send = order.iter().rposition(|m| m == "sendMessage").unwrap();
-        assert!(last_edit < last_send, "{order:?}");
         assert_eq!(
-            text(calls(&transport, "editMessageText").last().unwrap()),
-            "✗ Edit <code>src/a.ts</code>"
+            texts_from(&transport, 3),
+            ["✗ Edit <code>src/a.ts</code>", "Fixed the login."]
         );
         let sent = sent_messages(&transport);
-        assert_eq!(text(sent.last().unwrap()), "Fixed the login.");
-        assert_eq!(sent.last().unwrap()["disable_notification"], false);
+        assert_eq!(sent[3]["disable_notification"], true);
+        assert_eq!(sent[4]["disable_notification"], false);
+        // The first message said how its steps ended before the words below it.
+        assert_eq!(
+            text(calls(&transport, "editMessageText").last().unwrap()),
+            "✓ Bash <code>bun test src/auth</code>\n✓ Read <code>src/a.ts</code>"
+        );
         // Nothing more once it ended.
         let calls_then = transport.calls.lock().unwrap().len();
         look(&bridge, &host, &s, 10.0);
@@ -11107,18 +11118,38 @@ mod tests {
     }
 
     #[test]
-    fn steps_written_before_their_words_move_below_them() {
+    fn steps_stay_below_the_words_written_before_them() {
         use crate::sessions::models::SessionPhase;
+        // The hook told of the tool before the transcript gave the words
+        // written just before it: the step waits for them.
         let (bridge, transport, host) = threaded(true);
         let mut s = working("s1", "web");
         look(&bridge, &host, &s, 0.0);
-        // The hook told of the tool before the transcript gave the words
-        // written just before it.
         let wrote = host.now();
         later(&host, 0.3);
         s.timeline.push(ran("t1", "Bash", "ls", &host));
         s.phase = SessionPhase::RunningTool;
         look(&bridge, &host, &s, 0.1);
+        assert!(sent_messages(&transport).is_empty(), "the step waits");
+        say(&mut s, &host, 1, "Listing the folder.", false);
+        s.chat[0].at = wrote;
+        look(&bridge, &host, &s, 1.0);
+        assert_eq!(texts_from(&transport, 0), ["Listing the folder."]);
+        look(&bridge, &host, &s, 2.0);
+        assert_eq!(
+            texts_from(&transport, 0),
+            ["Listing the folder.", "◌ Bash <code>ls</code>"]
+        );
+        assert!(calls(&transport, "deleteMessage").is_empty());
+        // Words later still: the step that went moves below them.
+        let (bridge, transport, host) = threaded(true);
+        let mut s = working("s1", "web");
+        look(&bridge, &host, &s, 0.0);
+        let wrote = host.now();
+        later(&host, 0.3);
+        s.timeline.push(ran("t1", "Bash", "ls", &host));
+        s.phase = SessionPhase::RunningTool;
+        look(&bridge, &host, &s, 3.1);
         assert_eq!(texts_from(&transport, 0), ["◌ Bash <code>ls</code>"]);
         say(&mut s, &host, 1, "Listing the folder.", false);
         s.chat[0].at = wrote;
@@ -11162,7 +11193,7 @@ mod tests {
         assert!(sent_messages(&transport).is_empty(), "no backlog");
         s.timeline[0].finished = Some(host.now());
         s.timeline.push(ran("t2", "Read", "a.ts", &host));
-        look(&bridge, &host, &s, 0.5);
+        look(&bridge, &host, &s, 3.5);
         assert_eq!(texts_from(&transport, 0), ["◌ Read <code>a.ts</code>"]);
         // Without threads the card tells of it instead.
         let (bridge, transport, host) = bridge_with(400.0, true);

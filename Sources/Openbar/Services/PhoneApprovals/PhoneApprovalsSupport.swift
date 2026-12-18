@@ -828,7 +828,10 @@ enum PhoneFeed {
 struct PhoneSteps {
     /// The most steps one message lists; the next go in a message of their own.
     static let perMessage = 10
-    /// The message that takes the next steps is edited at most this often.
+    /// The message that takes the next steps is edited at most this often,
+    /// and goes no sooner than this after its first step started: a
+    /// session's words come from its transcript, which can lag the hook that
+    /// told of the tool, and words written before the step belong above it.
     static let every: TimeInterval = 3
 
     /// A call the steps owe the phone.
@@ -950,14 +953,29 @@ struct PhoneSteps {
         listed.formUnion(timeline.map(\.id))
     }
 
-    /// What the phone is owed now: new messages sent, changed ones edited
-    /// (the open one at most once every `every`, the others at once),
-    /// emptied ones deleted. Then when the next edit is due, if one waits.
+    /// What the phone is owed now: new messages sent (the open one once its
+    /// first step is `every` old), changed ones edited (the open one at most
+    /// once every `every`, the others at once), emptied ones deleted. Then
+    /// when the next is due, if one waits.
     mutating func flush(now: Date) -> (actions: [Action], due: Date?) {
+        flush(now: now, openToo: true)
+    }
+
+    /// What goes above words about to go: as `flush`, but the open message,
+    /// which takes the steps after the words, waits to go below them.
+    mutating func flushAbove(now: Date) -> (actions: [Action], due: Date?) {
+        flush(now: now, openToo: false)
+    }
+
+    private mutating func flush(now: Date, openToo: Bool) -> (actions: [Action], due: Date?) {
         var actions: [Action] = []
         var due: Date?
         var kept: [Message] = []
         for var m in messages {
+            if m.open, !m.done, !openToo {
+                kept.append(m)
+                continue
+            }
             let text = m.text
             guard let message = m.message else {
                 if m.gone || m.steps.isEmpty {
@@ -966,6 +984,13 @@ struct PhoneSteps {
                     continue
                 }
                 if !m.asked {
+                    let first = min(m.steps.map(\.started).min() ?? now, now)
+                    let at = first.addingTimeInterval(Self.every)
+                    if m.open && !m.done && at > now {
+                        due = due.map { min($0, at) } ?? at
+                        kept.append(m)
+                        continue
+                    }
                     m.asked = true
                     m.shown = text
                     m.editedAt = now

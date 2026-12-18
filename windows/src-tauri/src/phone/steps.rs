@@ -16,7 +16,10 @@ use crate::sessions::models::{Time, ToolUse};
 
 /// The most steps one message lists; the next go in a message of their own.
 pub const STEPS_PER_MESSAGE: usize = 10;
-/// The message that takes the next steps is edited at most this often, in seconds.
+/// The message that takes the next steps is edited at most this often, in
+/// seconds, and goes no sooner than this after its first step started: a
+/// session's words come from its transcript, which can lag the hook that told
+/// of the tool, and words written before the step belong above it.
 pub const STEPS_EVERY: f64 = 3.0;
 
 /// One session's steps in its thread.
@@ -199,13 +202,27 @@ impl Steps {
             .extend(timeline.iter().map(|tool| tool.id.clone()));
     }
 
-    /// What the phone is owed now: new messages sent, changed ones edited
-    /// (the open one at most once every `STEPS_EVERY`, the others at once),
-    /// emptied ones deleted. Then when the next edit is due, if one waits.
+    /// What the phone is owed now: new messages sent (the open one once its
+    /// first step is `STEPS_EVERY` old), changed ones edited (the open one at
+    /// most once every `STEPS_EVERY`, the others at once), emptied ones
+    /// deleted. Then when the next is due, if one waits.
     pub fn flush(&mut self, now: Time) -> (Vec<StepsAction>, Option<Time>) {
+        self.flush_some(now, true)
+    }
+
+    /// What goes above words about to go: as `flush`, but the open message,
+    /// which takes the steps after the words, waits to go below them.
+    pub fn flush_above(&mut self, now: Time) -> (Vec<StepsAction>, Option<Time>) {
+        self.flush_some(now, false)
+    }
+
+    fn flush_some(&mut self, now: Time, open_too: bool) -> (Vec<StepsAction>, Option<Time>) {
         let mut actions = Vec::new();
         let mut due: Option<Time> = None;
         self.messages.retain_mut(|m| {
+            if m.open && !m.done && !open_too {
+                return true;
+            }
             let text = m.text();
             let Some(message) = m.message else {
                 if m.gone || m.steps.is_empty() {
@@ -213,6 +230,12 @@ impl Steps {
                     return m.asked;
                 }
                 if !m.asked {
+                    let first = m.steps.iter().map(|step| step.started).fold(now, Time::min);
+                    let at = first + STEPS_EVERY;
+                    if m.open && !m.done && at > now {
+                        due = Some(due.map_or(at, |d| d.min(at)));
+                        return true;
+                    }
                     m.asked = true;
                     m.shown = text.clone();
                     m.edited_at = now;
@@ -257,6 +280,7 @@ impl Steps {
     }
 
     /// Nothing more to send or edit.
+    #[cfg(test)]
     pub fn is_idle(&self) -> bool {
         self.messages.is_empty()
     }
@@ -357,8 +381,12 @@ mod tests {
                 if let Some(serial) = event["sent"].as_u64() {
                     steps.sent(serial, event["message"].as_i64());
                 }
-                if let Some(now) = event["flush"].as_f64() {
-                    let (actions, due) = steps.flush(now);
+                let flushed = match (event["flush"].as_f64(), event["above"].as_f64()) {
+                    (Some(now), _) => Some(steps.flush(now)),
+                    (None, Some(now)) => Some(steps.flush_above(now)),
+                    (None, None) => None,
+                };
+                if let Some((actions, due)) = flushed {
                     let expect: Vec<StepsAction> = event["expect"]
                         .as_array()
                         .unwrap()

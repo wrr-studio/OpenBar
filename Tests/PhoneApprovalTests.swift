@@ -387,8 +387,16 @@ enum PhoneApprovalTests {
                     if let serial = event["sent"] as? Int {
                         steps.sent(serial, message: (event["message"] as? NSNumber)?.int64Value)
                     }
+                    let flushed: (actions: [PhoneSteps.Action], due: Date?)?
                     if let now = time(event["flush"]) {
-                        let (actions, due) = steps.flush(now: now)
+                        flushed = steps.flush(now: now)
+                    } else if let now = time(event["above"]) {
+                        flushed = steps.flushAbove(now: now)
+                    } else {
+                        flushed = nil
+                    }
+                    if let flushed {
+                        let (actions, due) = flushed
                         let expect: [PhoneSteps.Action] = (event["expect"] as? [[String: Any]] ?? []).compactMap { item in
                             let text = item["text"] as? String ?? ""
                             switch item["do"] as? String {
