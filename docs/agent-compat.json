@@ -240,8 +240,8 @@
         "url": "https://cursor.com/api/download?platform=darwin-universal&releaseTrack=stable",
         "jsonPath": "version"
       },
-      "verified": "3.35.4",
-      "verifiedFrom": "static check of this release's build on 2026-12-18, not run live (3.35.4): hooks file, events, fields and reply unchanged from 3.34.23, except that Claude Code's PostToolUseFailure hooks are now run too, as postToolUseFailure, and the Windows PowerShell wrapper now sorts hook commands by kind (the island's `& \"…Openbar.exe\" …` still gets the payload on stdin); still Grok Build.app on the Mac, `cursor` on Linux (`grokbuild` also known) and Programs\\cursor\\Cursor.exe on Windows; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
+      "verified": "3.35.11",
+      "verifiedFrom": "static check of this release's build on 2026-12-18, not run live (3.35.11): hooks file, events, fields, reply and the Windows PowerShell wrapper unchanged from 3.35.4 (3.35.4: unchanged from 3.34.23, except that Claude Code's PostToolUseFailure hooks are now run too, as postToolUseFailure, and the Windows PowerShell wrapper now sorts hook commands by kind, the island's `& \"…Openbar.exe\" …` still getting the payload on stdin); still Grok Build.app on the Mac, `cursor` on Linux (`grokbuild` also known) and Programs\\cursor\\Cursor.exe on Windows; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
       "changelog": {
         "url": "https://cursor.com/changelog"
       },
