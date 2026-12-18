@@ -90,9 +90,13 @@ pub fn data_folders_here() -> Vec<PathBuf> {
     data_folders(app_data.as_deref(), local.as_deref())
 }
 
+/// The Store packages the app ships in, as the app itself lists them.
+const PACKAGE_FAMILIES: [&str; 2] = ["Claude_pzs8sxrjxfjjc", "AnthropicPBC.Claude_fnn82j28hfe8t"];
+
 /// The app's data folders: `%APPDATA%\Claude` when signed in,
-/// `%LOCALAPPDATA%\Claude-3p` for third-party inference, and the same two
-/// inside the Store package's private folders.
+/// `%LOCALAPPDATA%\Claude-3p` for third-party inference, the same two
+/// inside each Store package's private folders, and the folder a Store
+/// install moves its signed-in data out to.
 pub fn data_folders(app_data: Option<&Path>, local_app_data: Option<&Path>) -> Vec<PathBuf> {
     let mut folders = Vec::new();
     if let Some(roaming) = app_data {
@@ -101,14 +105,49 @@ pub fn data_folders(app_data: Option<&Path>, local_app_data: Option<&Path>) -> V
     }
     if let Some(local) = local_app_data {
         folders.push(local.join("Claude-3p"));
-        let package = local
-            .join("Packages")
-            .join("Claude_pzs8sxrjxfjjc")
-            .join("LocalCache");
-        folders.push(package.join("Roaming").join("Claude"));
-        folders.push(package.join("Local").join("Claude-3p"));
+        for family in PACKAGE_FAMILIES {
+            let package = local.join("Packages").join(family).join("LocalCache");
+            folders.push(package.join("Roaming").join("Claude"));
+            folders.push(package.join("Local").join("Claude-3p"));
+        }
+        folders.extend(moved_out(local));
     }
     folders
+}
+
+/// The folders a signed-in app keeps its data in, the plan-usage history
+/// among it: `%APPDATA%\Claude`, its copy inside each Store package, and the
+/// folder a Store install moves it out to.
+pub fn signed_in_folders(app_data: Option<&Path>, local_app_data: Option<&Path>) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    if let Some(roaming) = app_data {
+        folders.push(roaming.join("Claude"));
+    }
+    if let Some(local) = local_app_data {
+        for family in PACKAGE_FAMILIES {
+            folders.push(
+                local
+                    .join("Packages")
+                    .join(family)
+                    .join("LocalCache")
+                    .join("Roaming")
+                    .join("Claude"),
+            );
+        }
+        folders.extend(moved_out(local));
+    }
+    folders
+}
+
+/// Where a Store install of the app keeps its signed-in data once it has
+/// moved it out of the package: `%LOCALAPPDATA%\Claude-Data\<package family,
+/// lower-cased>`. On Windows 10 21H2 and later the app may start a new
+/// profile there or move its old one out of the package; with third-party
+/// inference, and in a per-user install, it never moves.
+fn moved_out(local: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    PACKAGE_FAMILIES
+        .iter()
+        .map(move |family| local.join("Claude-Data").join(family.to_ascii_lowercase()))
 }
 
 pub fn cowork_folders() -> Vec<PathBuf> {
@@ -123,7 +162,9 @@ pub fn cowork_folders() -> Vec<PathBuf> {
 pub fn is_app_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase().replace('/', "\\");
     lower.ends_with("\\claude.exe")
-        && (lower.contains("\\windowsapps\\claude_") || lower.contains("\\anthropicclaude\\"))
+        && (lower.contains("\\windowsapps\\claude_")
+            || lower.contains("\\windowsapps\\anthropicpbc.claude_")
+            || lower.contains("\\anthropicclaude\\"))
 }
 
 /// The Claude app's processes.
@@ -1041,6 +1082,34 @@ mod tests {
         let folders = data_folders(Some(Path::new("R")), Some(Path::new("L")));
         assert!(folders.contains(&Path::new("R").join("Claude")));
         assert!(folders.contains(&Path::new("L").join("Claude-3p")));
+    }
+
+    #[test]
+    fn store_installs_and_their_moved_data() {
+        assert!(is_app_path(
+            r"C:\Program Files\WindowsApps\AnthropicPBC.Claude_1.2.3.0_x64__fnn82j28hfe8t\app\claude.exe"
+        ));
+        assert!(!is_app_path(
+            r"C:\Program Files\WindowsApps\Other.Claude_1.2.3.0_x64__abc\app\claude.exe"
+        ));
+        let (r, l) = (Path::new("R"), Path::new("L"));
+        let all = data_folders(Some(r), Some(l));
+        let signed_in = signed_in_folders(Some(r), Some(l));
+        for family in ["claude_pzs8sxrjxfjjc", "anthropicpbc.claude_fnn82j28hfe8t"] {
+            let moved = l.join("Claude-Data").join(family);
+            assert!(all.contains(&moved), "{family}");
+            assert!(signed_in.contains(&moved), "{family}");
+        }
+        for family in ["Claude_pzs8sxrjxfjjc", "AnthropicPBC.Claude_fnn82j28hfe8t"] {
+            let package = l.join("Packages").join(family).join("LocalCache");
+            assert!(all.contains(&package.join("Roaming").join("Claude")));
+            assert!(all.contains(&package.join("Local").join("Claude-3p")));
+            assert!(signed_in.contains(&package.join("Roaming").join("Claude")));
+        }
+        assert_eq!(signed_in.first(), Some(&r.join("Claude")));
+        assert!(signed_in.iter().all(|f| !f.ends_with("Claude-3p")));
+        assert!(signed_in.iter().all(|f| all.contains(f)));
+        assert!(data_folders(None, None).is_empty() && signed_in_folders(None, None).is_empty());
     }
 
     #[test]
