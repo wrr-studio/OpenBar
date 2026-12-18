@@ -655,6 +655,40 @@ fn modified(path: &Path) -> Option<Time> {
         .map(|d| d.as_secs_f64())
 }
 
+/// One `local_<id>.json` per session: when the app keeps a session in two
+/// folders, the copy it wrote to last (its file or its log). Moving its data
+/// out of its Store package, the app copies the folder when it can't move it
+/// and leaves the old copy behind; third-party inference's move from
+/// `%APPDATA%` does the same. Of copies written at the same moment, the one
+/// in the folder listed later, where the app moves to, is kept.
+fn newest_session_files(folders: &[PathBuf]) -> Vec<PathBuf> {
+    let mut newest: HashMap<String, (Option<Time>, PathBuf)> = HashMap::new();
+    let mut order = Vec::new();
+    for file in session_files(folders) {
+        let Some(id) = file.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        let stamp = [modified(&file), modified(&log_of(&file))]
+            .into_iter()
+            .flatten()
+            .fold(None, |a: Option<Time>, b| Some(a.map_or(b, |a| a.max(b))));
+        match newest.get(&id) {
+            Some((kept, _)) if *kept > stamp => {}
+            Some(_) => {
+                newest.insert(id, (stamp, file));
+            }
+            None => {
+                order.push(id.clone());
+                newest.insert(id, (stamp, file));
+            }
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|id| newest.remove(&id).map(|(_, file)| file))
+        .collect()
+}
+
 struct Entry {
     meta: Meta,
     meta_stamp: Option<Time>,
@@ -689,13 +723,11 @@ impl Cowork {
         }
         let previews = policy.previews;
         let mut seen = HashSet::new();
-        for file in session_files(folders) {
+        for file in newest_session_files(folders) {
             let Some(id) = file.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
                 continue;
             };
-            if !seen.insert(id.clone()) {
-                continue;
-            }
+            seen.insert(id.clone());
             let stamp = modified(&file);
             let entry = self.entries.entry(id.clone()).or_insert_with(|| Entry {
                 meta: Meta {
@@ -709,8 +741,13 @@ impl Cowork {
                 acknowledged: None,
                 previews: false,
             });
-            if !entry.log.is_file() {
-                entry.log = log_of(&file);
+            let log = log_of(&file);
+            if entry.log != log && (log.is_file() || !entry.log.is_file()) {
+                // Another copy of the session took over: its log is read
+                // afresh.
+                entry.log = log;
+                entry.offset = 0;
+                entry.state = LogState::default();
             }
             if entry.meta_stamp != stamp
                 && let Ok(data) = fs::read(&file)
@@ -1347,6 +1384,83 @@ mod tests {
             app_session_id(&cowork_row, &[]).as_deref(),
             Some("local_2e916da8")
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_session_left_behind_gives_way_to_the_copy_the_app_writes() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let root = std::env::temp_dir().join(format!("ob-cowork-moved-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let live = super::super::service::now();
+        let old = live - 3.0 * 3600.0;
+        let at = |path: &Path, time: Time| {
+            fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(UNIX_EPOCH + Duration::from_secs_f64(time))
+                .unwrap();
+        };
+        // The package's copy is listed before the folder the app copied it
+        // out to; both start as the same old session.
+        let package = root.join("package").join("local-agent-mode-sessions");
+        let moved = root.join("moved").join("local-agent-mode-sessions");
+        let audit = |folder: &Path| {
+            folder
+                .join("acct")
+                .join("org")
+                .join("aaa")
+                .join("audit.jsonl")
+        };
+        for folder in [&package, &moved] {
+            let org = folder.join("acct").join("org");
+            fs::create_dir_all(org.join("aaa")).unwrap();
+            let meta = json!({"sessionId": "local_aaa", "title": "Tidy downloads",
+                "lastActivityAt": old * 1000.0, "isArchived": false});
+            let file = org.join("local_aaa.json");
+            fs::write(&file, serde_json::to_vec(&meta).unwrap()).unwrap();
+            at(&file, old);
+            let mut body = line(prompt(), old);
+            body.push(b'\n');
+            fs::write(audit(folder), &body).unwrap();
+            at(&audit(folder), old);
+        }
+        let folders = vec![package.clone(), moved.clone()];
+        let moved_file = moved.join("acct").join("org").join("local_aaa.json");
+        // Written at the same moment: the folder the app moves to wins.
+        assert_eq!(
+            newest_session_files(&folders),
+            std::slice::from_ref(&moved_file)
+        );
+        let append = |folder: &Path, values: Vec<Value>, from: Time, stamp: Time| {
+            let mut body = fs::read(audit(folder)).unwrap();
+            for (index, value) in values.into_iter().enumerate() {
+                body.extend(line(value, from + index as f64));
+                body.push(b'\n');
+            }
+            fs::write(audit(folder), &body).unwrap();
+            at(&audit(folder), stamp);
+        };
+        let off = ContentPolicy { previews: false };
+        let mut cowork = Cowork::default();
+        // The app goes on in the package's copy (a move put back)…
+        append(&package, vec![prompt()], live, live);
+        let (rows, _) = cowork.scan(&folders, live + 1.0, off, true);
+        assert_eq!(rows.len(), 1);
+        assert_ne!(rows[0].phase, SessionPhase::WaitingPermission);
+        // …then in the moved one, whose log is read from its start.
+        append(
+            &moved,
+            vec![prompt(), tool_call(), ask()],
+            live + 2.0,
+            live + 5.0,
+        );
+        assert_eq!(newest_session_files(&folders), [moved_file]);
+        let (rows, _) = cowork.scan(&folders, live + 6.0, off, true);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "cowork:local_aaa");
+        assert_eq!(rows[0].phase, SessionPhase::WaitingPermission);
         let _ = fs::remove_dir_all(&root);
     }
 }
