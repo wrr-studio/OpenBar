@@ -675,9 +675,18 @@ the variables (`src/main/daemon/pty-subprocess/spawn-environment.ts`,
 (`src/cli/runtime/connection/transport.ts`,
 `src/main/runtime/rpc/server/runtime-rpc-request-admission.ts`), and the
 methods (`terminal.send`, `terminal.focus`, `terminal.show`,
-`terminal.list`, `window.list`). Not yet run against Orca itself: the
-reading of its file, answers and layouts is covered by tests
-(`hosts/orca.rs`, `Tests/OrcaHostTests.swift`).
+`terminal.list`, `window.list`). The reading of its file, answers and
+layouts is covered by tests (`hosts/orca.rs`, `Tests/OrcaHostTests.swift`).
+
+Run against Orca 1.4.313 itself on Linux (X11, its AppImage), through
+`hosts::deliver`, `press`, `focus` and `shown` on a shell in an Orca
+terminal: the session is found as Orca's from its variables (the app's
+process is `orca-ide`, its terminals hang off its own daemon); a reply and a
+two-line reply run, in the selected tab and in a tab behind another one; a
+refused Return leaves the text unsent; Ctrl-C stops what runs; Open switches
+Orca to the terminal's tab and raises its window; #210 says hidden while
+another app or another of Orca's tabs is in front, and shown after Open.
+Not yet run on the Mac or Windows.
 
 ### What Orca still lacks
 
